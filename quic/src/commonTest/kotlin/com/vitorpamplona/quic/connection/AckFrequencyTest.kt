@@ -59,7 +59,7 @@ class AckFrequencyTest {
     @Test
     fun ack_frequency_raises_the_threshold_and_immediate_ack_overrides_it() {
         val (client, pipe) = newConnectedClient()
-        while (drainOutbound(client, 0L) != null) Unit
+        while (drainOutbound(client, 0L) != null) { /* clear */ }
         // Threshold 9: acknowledge every tenth ack-eliciting packet; 1 s delay.
         assertTrue(!pingAndAckDue(client, pipe, 1, listOf(AckFrequencyFrame(0, 9, 1_000_000, 0))))
         for (i in 2..9) assertTrue(!pingAndAckDue(client, pipe, i.toLong()), "packet $i")

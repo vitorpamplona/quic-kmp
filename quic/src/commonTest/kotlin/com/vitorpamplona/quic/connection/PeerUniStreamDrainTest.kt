@@ -99,7 +99,7 @@ class PeerUniStreamDrainTest {
             assertEquals(QuicConnection.Status.CONNECTED, client.status)
             val stream = client.streamByIdLocked(streamId)!!
             val limit = stream.receiveLimit
-            while (drainOutbound(client, nowMillis = 0L) != null) Unit
+            while (drainOutbound(client, nowMillis = 0L) != null) { /* drain */ }
             assertEquals(limit, stream.receiveLimit, "no credit for bytes nobody consumed")
             assertEquals(0L, stream.consumedBytes)
         }
