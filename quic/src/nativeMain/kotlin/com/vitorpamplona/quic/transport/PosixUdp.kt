@@ -196,6 +196,7 @@ internal object PosixUdp {
                         .readBytes(4)
                 UdpPeerAddress(ip, fromNetworkOrder(v4.sin_port.toInt()))
             }
+
             AF_INET6 -> {
                 val v6 = address.reinterpret<sockaddr_in6>().pointed
                 val ip =
@@ -205,7 +206,10 @@ internal object PosixUdp {
                 val port = fromNetworkOrder(v6.sin6_port.toInt())
                 if (isV4Mapped(ip)) UdpPeerAddress(ip.copyOfRange(12, 16), port) else UdpPeerAddress(ip, port)
             }
-            else -> null
+
+            else -> {
+                null
+            }
         }
 
     /**

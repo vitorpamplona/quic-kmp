@@ -188,7 +188,7 @@ class QuicServer(
         if (LongHeaderType.fromWireBits((first ushr 4) and 0x03, header.version) != LongHeaderType.INITIAL) return
         // RFC 9000 §14.1: a server discards an Initial in a datagram under
         // 1200 bytes; §7.2: the client's first DCID has at least 8 bytes.
-        if (bytes.size < MIN_INITIAL_DATAGRAM || header.dcid.length < 8 && header.token.isEmpty()) return
+        if (bytes.size < MIN_INITIAL_DATAGRAM || (header.dcid.length < 8 && header.token.isEmpty())) return
         // Spend nothing more on a datagram whose Initial doesn't open with the
         // keys its DCID derives (RFC 9001 §5.2): junk, or not for us.
         if (!initialAuthenticates(bytes, header)) return

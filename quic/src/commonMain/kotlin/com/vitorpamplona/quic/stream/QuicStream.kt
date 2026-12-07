@@ -286,7 +286,7 @@ class QuicStream(
                     // reset it): until then its bytes still hold receive credit.
                     Direction.UNIDIRECTIONAL_REMOTE_TO_LOCAL,
                     Direction.BIDIRECTIONAL,
-                    -> peerResetReceived || receive.finReceived && receive.isFullyRead() && consumedBytes >= receive.contiguousEnd()
+                    -> peerResetReceived || (receive.finReceived && receive.isFullyRead() && consumedBytes >= receive.contiguousEnd())
                 }
             return recvSettled
         }

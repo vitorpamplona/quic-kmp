@@ -796,7 +796,7 @@ private fun dispatchFrames(
     if (level != EncryptionLevel.APPLICATION) {
         val illegal =
             frames.firstOrNull {
-                !(it is AckFrame || it is CryptoFrame || it is PingFrame || it is ConnectionCloseFrame && it.frameType != null)
+                !(it is AckFrame || it is CryptoFrame || it is PingFrame || (it is ConnectionCloseFrame && it.frameType != null))
             }
         if (illegal != null) {
             conn.markClosedExternally(

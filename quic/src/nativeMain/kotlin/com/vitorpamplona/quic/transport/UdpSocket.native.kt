@@ -111,12 +111,16 @@ actual class UdpSocket private constructor(
                 if (sent >= 0) return@withContext sent.toInt()
                 when (val err = PosixUdp.lastErrno()) {
                     EINTR -> continue
+
                     // A full send buffer: wait (briefly) until the kernel takes more.
                     EAGAIN, EWOULDBLOCK -> PosixUdp.await(fd, wakeRead, forWrite = true, timeoutMs = SEND_WAIT_MS)
+
                     // An earlier ICMP port unreachable, reported on this call: a lost datagram.
                     ECONNREFUSED -> return@withContext 0
+
                     // Larger than the path MTU the kernel knows: dropped, as the network would.
                     EMSGSIZE -> return@withContext 0
+
                     else -> throw UdpSocketException("send failed: ${PosixUdp.errorText(err)}", err)
                 }
             }
@@ -138,14 +142,21 @@ actual class UdpSocket private constructor(
                 }
                 when (val err = PosixUdp.lastErrno()) {
                     // Waits in slices, so a cancelled receive ends within one even with no datagram or close.
-                    EAGAIN, EWOULDBLOCK ->
+                    EAGAIN, EWOULDBLOCK -> {
                         when (PosixUdp.await(fd, wakeRead, forWrite = false, timeoutMs = RECEIVE_POLL_SLICE_MS)) {
                             PosixUdp.Wait.WOKEN -> return@withContext null
                             PosixUdp.Wait.TIMED_OUT -> ensureActive()
                             PosixUdp.Wait.READY -> Unit
                         }
-                    EINTR, ECONNREFUSED -> continue
-                    else -> if (isClosed) return@withContext null else throw UdpSocketException("recv failed: ${PosixUdp.errorText(err)}", err)
+                    }
+
+                    EINTR, ECONNREFUSED -> {
+                        continue
+                    }
+
+                    else -> {
+                        if (isClosed) return@withContext null else throw UdpSocketException("recv failed: ${PosixUdp.errorText(err)}", err)
+                    }
                 }
             }
             null

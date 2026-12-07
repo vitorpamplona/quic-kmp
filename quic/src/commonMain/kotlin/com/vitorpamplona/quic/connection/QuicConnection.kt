@@ -1569,7 +1569,7 @@ class QuicConnection internal constructor(
      * check an idle connection sends a PING every PTO.
      */
     internal fun ptoArmed(): Boolean =
-        !isServer && !handshakeConfirmed || lastAppPacketAckOnly ||
+        (!isServer && !handshakeConfirmed) || lastAppPacketAckOnly ||
             initial.bytesInFlight > 0L || handshake.bytesInFlight > 0L || application.bytesInFlight > 0L
 
     /**
