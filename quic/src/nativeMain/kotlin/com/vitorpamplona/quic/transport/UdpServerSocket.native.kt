@@ -108,15 +108,22 @@ actual class UdpServerSocket private constructor(
                 if (datagram != null) return@withContext datagram
                 when (err) {
                     // Waits in slices, so a cancelled receive ends within one even with no datagram or close.
-                    EAGAIN, EWOULDBLOCK ->
+                    EAGAIN, EWOULDBLOCK -> {
                         when (PosixUdp.await(fd, wakeRead, forWrite = false, timeoutMs = RECEIVE_POLL_SLICE_MS)) {
                             PosixUdp.Wait.WOKEN -> return@withContext null
                             PosixUdp.Wait.TIMED_OUT -> ensureActive()
                             PosixUdp.Wait.READY -> Unit
                         }
+                    }
+
                     // 0: a datagram from a family this socket cannot name; skipped.
-                    EINTR, ECONNREFUSED, 0 -> continue
-                    else -> if (isClosed) return@withContext null else throw UdpSocketException("recvfrom failed: ${PosixUdp.errorText(err)}", err)
+                    EINTR, ECONNREFUSED, 0 -> {
+                        continue
+                    }
+
+                    else -> {
+                        if (isClosed) return@withContext null else throw UdpSocketException("recvfrom failed: ${PosixUdp.errorText(err)}", err)
+                    }
                 }
             }
             null

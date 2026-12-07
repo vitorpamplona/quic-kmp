@@ -76,14 +76,14 @@ class StreamLimitsAndIdleTest {
     fun a_full_packet_with_many_ack_ranges_still_fits_the_datagram() =
         runBlocking {
             val (client, pipe) = newConnectedClient()
-            while (drainOutbound(client, 0L) != null) Unit
+            while (drainOutbound(client, 0L) != null) { /* clear */ }
             // Every other server packet lost: the client's next ACK has dozens of ranges.
             repeat(200) { i ->
                 val d = assertNotNull(pipe.buildServerApplicationDatagram(listOf(com.vitorpamplona.quic.frame.PingFrame)))
                 if (i % 2 == 1) feedDatagram(client, d, 1)
             }
             // That ACK goes out now; its ranges stay until it is acknowledged.
-            while (drainOutbound(client, 1) != null) Unit
+            while (drainOutbound(client, 1) != null) { /* send it */ }
             // One more packet, in order: an ACK is pending but not due, so it
             // rides on the next data packet.
             feedDatagram(client, assertNotNull(pipe.buildServerApplicationDatagram(listOf(com.vitorpamplona.quic.frame.PingFrame))), 2)

@@ -9,7 +9,7 @@ jacksonModuleKotlin = "2.22.4"
 kotlin = "2.4.21"
 kotlinxCoroutines = "1.11.0"
 mavenPublish = "0.37.0"
-spotless = "8.10.4"
+spotless = "8.12.0"
 
 [libraries]
 crypto = { module = "com.vitorpamplona.crypto:crypto", version.ref = "cryptoKmp" }

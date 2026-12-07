@@ -166,8 +166,14 @@ class Http3FrameReaderTest {
             off += n
             while (true) {
                 when (val f = reader.next() ?: break) {
-                    is Http3Frame.Data -> out += f.body
-                    is Http3Frame.Headers -> headers++
+                    is Http3Frame.Data -> {
+                        out += f.body
+                    }
+
+                    is Http3Frame.Headers -> {
+                        headers++
+                    }
+
                     else -> {}
                 }
             }

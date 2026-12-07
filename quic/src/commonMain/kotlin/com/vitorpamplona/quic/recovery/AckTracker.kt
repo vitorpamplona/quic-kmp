@@ -146,7 +146,7 @@ class AckTracker {
         maxAckDelayMillis: Long,
     ): Boolean {
         if (!ackElicitingPending) return false
-        if (immediateAckRequested || ackElicitingSinceAck >= ackElicitingThreshold || reorderedSinceAck && ackOnReorder) return true
+        if (immediateAckRequested || ackElicitingSinceAck >= ackElicitingThreshold || (reorderedSinceAck && ackOnReorder)) return true
         return nowMillis - firstUnackedAtMillis >= maxAckDelayMillis
     }
 

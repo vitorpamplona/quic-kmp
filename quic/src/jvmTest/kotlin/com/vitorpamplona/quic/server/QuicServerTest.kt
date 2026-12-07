@@ -34,6 +34,7 @@ import com.vitorpamplona.quic.transport.ReceivedDatagram
 import com.vitorpamplona.quic.transport.UdpPeerAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -241,7 +242,7 @@ class QuicServerTest {
             val accepted = echoOnce(server, client)
             assertEquals(TlsConstants.CIPHER_TLS_AES_256_GCM_SHA384, client.appCipherSuite)
             assertEquals(TlsConstants.CIPHER_TLS_AES_256_GCM_SHA384, accepted.connection.appCipherSuite)
-            assertTrue(client.lock.withLock { client.initiateKeyUpdate() }, "the client rotates its 1-RTT keys")
+            assertTrue(client.lifecycleLock.withLock { client.initiateKeyUpdate() }, "the client rotates its 1-RTT keys")
 
             // A second exchange under the next key phase, in both directions.
             scope.launch {
@@ -341,6 +342,7 @@ class QuicServerTest {
             assertEquals(QuicVersion.V2, client.currentVersion)
         }
 
+    @OptIn(ExperimentalCoroutinesApi::class) // Channel.isEmpty
     @Test
     fun `a client that starts in v1 and offers v2 is switched to v2 without Version Negotiation`() =
         runBlocking<Unit> {

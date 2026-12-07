@@ -695,7 +695,7 @@ private fun collectHandshakeLevelFrames(
     val probeHere =
         conn.pendingPing &&
             allowance == SendAllowance.FULL &&
-            (conn.application.sendProtection == null || conn.isServer && !conn.handshakeComplete) &&
+            (conn.application.sendProtection == null || (conn.isServer && !conn.handshakeComplete)) &&
             level == highestPreApplicationLevel(conn)
     state.ackTracker.buildAckFrame(nowMillis, conn.config.ackDelayExponent.toInt())?.let {
         frames += it

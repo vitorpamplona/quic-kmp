@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
+
 plugins {
     alias(libs.plugins.kotlinMultiplatform) apply false
     alias(libs.plugins.androidKotlinMultiplatformLibrary) apply false
@@ -15,7 +17,7 @@ allprojects {
 
             // Same ktlint and header as Amethyst, where this code started, so a file
             // moved between the two repos formats identically on both sides.
-            ktlint("1.7.1")
+            ktlint("1.8.0")
             licenseHeaderFile(
                 rootProject.file("spotless/copyright.kt"),
                 "@file:|package|import|class|object|sealed|open|interface|abstract ",
@@ -24,7 +26,17 @@ allprojects {
     }
 }
 
+// Compiler warnings are errors on every compilation (main and test, every target), so the
+// pre-push hook, CI and local builds share one set of compiler args. `-PwarningsAsErrors=false`
+// turns it off locally while iterating.
+val warningsAsErrors =
+    providers.gradleProperty("warningsAsErrors").map { it.toBoolean() }.orElse(true)
+
 subprojects {
+    tasks.withType<KotlinCompilationTask<*>>().configureEach {
+        compilerOptions.allWarningsAsErrors.set(warningsAsErrors)
+    }
+
     afterEvaluate {
         // Kotlin Multiplatform registers no plain `test` task, so `./gradlew test` (the
         // pre-push hook) would skip :quic silently. Alias it onto jvmTest.

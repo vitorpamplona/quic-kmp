@@ -42,7 +42,8 @@ Marmot's binding in marmot-kmp.
   `QuicLog.sink`. Read wall-clock time from `kotlin.time.Clock` or an injected source.
 - Before pushing: `./gradlew spotlessApply` and
   `./gradlew :quic:jvmTest :quic:testAndroidHostTest :quic-interop:test` (the pre-push hook runs
-  these plus the `commonMain` check).
+  these plus the `commonMain` check). Compiler warnings are errors on every compilation
+  (`warningsAsErrors`, on by default); `-PwarningsAsErrors=false` turns it off locally while iterating.
   Changes that can affect wire bytes, congestion control or the TLS state machine should also run
   the interop matrix (`interop/run-matrix.sh`, one peer at a time).
 - Commits: conventional commits (`feat:`, `fix:`, …). Never `--no-verify`.

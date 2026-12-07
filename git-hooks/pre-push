@@ -13,8 +13,9 @@ echo "$(java -version)"
 echo "Running test... "
 
 # The same checks CI runs (.github/workflows/build.yml).
-./gradlew spotlessCheck :quic:jvmTest :quic:testAndroidHostTest :quic-interop:test &&
-    ./gradlew -PquicNativeCheck :quic:compileTestKotlinLinuxX64
+# Warnings are errors; pass it explicitly so ~/.gradle/gradle.properties can't turn it off.
+./gradlew -PwarningsAsErrors=true spotlessCheck :quic:jvmTest :quic:testAndroidHostTest :quic-interop:test &&
+    ./gradlew -PwarningsAsErrors=true -PquicNativeCheck :quic:compileTestKotlinLinuxX64
 
 status=$?
 

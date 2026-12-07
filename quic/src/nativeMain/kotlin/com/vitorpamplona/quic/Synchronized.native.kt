@@ -23,6 +23,7 @@ package com.vitorpamplona.quic
 import kotlinx.cinterop.Arena
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
 import kotlinx.cinterop.ptr
 import platform.posix.PTHREAD_MUTEX_RECURSIVE
 import platform.posix.pthread_mutex_destroy
@@ -50,7 +51,7 @@ internal actual class SynchronizedObject actual constructor() {
     init {
         val attr: pthread_mutexattr_t = arena.alloc()
         pthread_mutexattr_init(attr.ptr)
-        pthread_mutexattr_settype(attr.ptr, PTHREAD_MUTEX_RECURSIVE.toInt())
+        pthread_mutexattr_settype(attr.ptr, PTHREAD_MUTEX_RECURSIVE.convert())
         pthread_mutex_init(mutex.ptr, attr.ptr)
         pthread_mutexattr_destroy(attr.ptr)
     }
