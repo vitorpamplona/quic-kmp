@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
+
 plugins {
     alias(libs.plugins.kotlinMultiplatform) apply false
     alias(libs.plugins.androidKotlinMultiplatformLibrary) apply false
@@ -24,7 +26,17 @@ allprojects {
     }
 }
 
+// Compiler warnings are errors on every compilation (main and test, every target), so the
+// pre-push hook, CI and local builds share one set of compiler args. `-PwarningsAsErrors=false`
+// turns it off locally while iterating.
+val warningsAsErrors =
+    providers.gradleProperty("warningsAsErrors").map { it.toBoolean() }.orElse(true)
+
 subprojects {
+    tasks.withType<KotlinCompilationTask<*>>().configureEach {
+        compilerOptions.allWarningsAsErrors.set(warningsAsErrors)
+    }
+
     afterEvaluate {
         // Kotlin Multiplatform registers no plain `test` task, so `./gradlew test` (the
         // pre-push hook) would skip :quic silently. Alias it onto jvmTest.
