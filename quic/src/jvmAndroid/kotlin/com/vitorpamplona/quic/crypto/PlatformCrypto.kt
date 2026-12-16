@@ -25,18 +25,56 @@ import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
 /**
+ * A Cipher bound to the provider that [probeInit] selects on a throwaway init.
+ *
+ * `Cipher.getInstance(transformation)` defers choosing a provider until init(). OpenJDK chooses
+ * once, on the first init(), and keeps that provider. Android's Cipher chooses again on every
+ * init() with a key (`Cipher.chooseProvider` / `tryCombinations`, walking the installed providers),
+ * which on a per-packet init() is measurable: ~4% of a core in a voice call on a Pixel 7a. A Cipher
+ * from `getInstance(transformation, provider)` only considers that provider. On desktop JVMs this
+ * changes nothing. (A Cipher built around a fixed CipherSpi would skip even that, but Conscrypt's
+ * CipherSpis misbehave or crash outside their own Cipher, so don't.)
+ */
+internal fun boundCipher(
+    transformation: String,
+    probeInit: (Cipher) -> Unit,
+): Cipher {
+    val probe = Cipher.getInstance(transformation)
+    probeInit(probe)
+    return Cipher.getInstance(transformation, probe.provider)
+}
+
+/**
+ * One thread's header-protection cipher: bound to its provider ([boundCipher]) and keyed only when
+ * the key changes. ECB has no IV, so a cipher keyed once encrypts any number of blocks. The key
+ * differs between encryption levels and between connections sharing a thread (header-protection
+ * keys are never updated, RFC 9001 §6); comparing 16 bytes catches that for far less than init().
+ */
+private class EcbState {
+    val cipher: Cipher = boundCipher("AES/ECB/NoPadding") { it.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(16), "AES")) }
+    private var key: ByteArray? = null
+
+    fun keyed(k: ByteArray): Cipher {
+        if (key?.contentEquals(k) != true) {
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(k, "AES"))
+            key = k.copyOf()
+        }
+        return cipher
+    }
+}
+
+/**
  * One-block AES-ECB encryption via JCA. Used only by QUIC header protection
  * (one block per packet). The `Cipher` instance is cached per-thread so the
  * read/send loops avoid `Cipher.getInstance(...)` provider lookup on every
  * packet — which is the dominant cost for a 16-byte one-shot AEAD-less call.
  *
- * `ThreadLocal` is safe here because the call is stateless: every invocation
- * re-`init`s with the caller-supplied key before `doFinal`, so a coroutine
- * that hops dispatchers between calls just lands on whichever thread's cached
- * `Cipher` it ends up on. No state leaks across calls.
+ * `ThreadLocal` is safe here because every call encrypts under the key it is
+ * given: [EcbState.keyed] re-keys whenever the key differs from the one the
+ * thread's cipher holds, so a coroutine that hops dispatchers between calls
+ * just lands on whichever thread's cached `Cipher` it ends up on.
  */
-private val aesEcbCipher: ThreadLocal<Cipher> =
-    ThreadLocal.withInitial { Cipher.getInstance("AES/ECB/NoPadding") }
+private val aesEcbCipher: ThreadLocal<EcbState> = ThreadLocal.withInitial { EcbState() }
 
 actual val PlatformAesOneBlock: AesOneBlockEncrypt =
     object : AesOneBlockEncrypt {
@@ -46,9 +84,7 @@ actual val PlatformAesOneBlock: AesOneBlockEncrypt =
         ): ByteArray {
             // .get() is non-null because withInitial supplies a Cipher, but
             // Kotlin sees the Java return type as platform-nullable.
-            val cipher = aesEcbCipher.get()!!
-            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"))
-            return cipher.doFinal(block)
+            return aesEcbCipher.get()!!.keyed(key).doFinal(block)
         }
 
         override fun encryptInto(
@@ -63,9 +99,7 @@ actual val PlatformAesOneBlock: AesOneBlockEncrypt =
             // would have done AND the freshly-allocated 16-byte ciphertext
             // the no-offset doFinal returns. Per-packet HP cost on the hot
             // path drops from two 16-byte ByteArrays to zero.
-            val cipher = aesEcbCipher.get()!!
-            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"))
-            cipher.doFinal(src, srcOffset, 16, dst, dstOffset)
+            aesEcbCipher.get()!!.keyed(key).doFinal(src, srcOffset, 16, dst, dstOffset)
         }
     }
 
