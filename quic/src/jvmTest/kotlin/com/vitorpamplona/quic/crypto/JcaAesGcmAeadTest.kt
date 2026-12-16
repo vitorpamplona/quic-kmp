@@ -126,4 +126,21 @@ class JcaAesGcmAeadTest {
         assertEquals(12, aead.nonceLength)
         assertEquals(16, aead.tagLength)
     }
+
+    @Test
+    fun nonce_history_survives_a_reused_nonce_buffer() {
+        // The packet writer passes one scratch nonce array for every packet and rewrites it in
+        // place. The reuse history must hold the nonces, not that array: otherwise every later
+        // nonce "matches" (and takes the fresh-Cipher path), while a nonce sealed earlier is no
+        // longer recognised and reaches the cached cipher a second time.
+        val aead = JcaAesGcmAead(key)
+        val plaintext = "scratch".encodeToByteArray()
+        val scratch = nonce0.copyOf()
+        aead.seal(key, scratch, aad, plaintext)
+        nonce1.copyInto(scratch)
+        aead.seal(key, scratch, aad, plaintext)
+
+        val again = aead.seal(key, nonce0.copyOf(), aad, plaintext)
+        assertContentEquals(plaintext, aead.open(key, nonce0, aad, again))
+    }
 }

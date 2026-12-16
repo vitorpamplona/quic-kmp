@@ -131,7 +131,9 @@ class JcaAesGcmAead(
         }
 
     private fun rememberEncryptNonce(nonce: ByteArray) {
-        recentEncryptNonces.addLast(nonce)
+        // A copy: callers may pass one scratch array for every packet and rewrite it in place
+        // (QuicConnectionWriter does), which would make every later nonce "match" this entry.
+        recentEncryptNonces.addLast(nonce.copyOf())
         while (recentEncryptNonces.size > NONCE_HISTORY_LIMIT) {
             recentEncryptNonces.removeFirst()
         }
