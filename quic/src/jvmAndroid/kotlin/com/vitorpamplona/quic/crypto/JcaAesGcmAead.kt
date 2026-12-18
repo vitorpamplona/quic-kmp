@@ -70,8 +70,8 @@ class JcaAesGcmAead(
     //
     // For the rebuild edge case specifically, we fall back to a fresh
     // Cipher.getInstance — slow but rare (once per Initial datagram).
-    private val encryptCipher: Cipher = Cipher.getInstance("AES/GCM/NoPadding")
-    private val decryptCipher: Cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    private val encryptCipher: Cipher = gcmCipher()
+    private val decryptCipher: Cipher = gcmCipher()
 
     // Disjoint monitors so encrypt and decrypt don't serialize against each
     // other. seal-family holds encryptLock; open-family holds decryptLock.
@@ -103,7 +103,7 @@ class JcaAesGcmAead(
         synchronized(encryptLock) {
             val reuse = recentEncryptNonces.any { it.contentEquals(nonce) }
             if (reuse) {
-                val fresh = Cipher.getInstance("AES/GCM/NoPadding")
+                val fresh = gcmCipher()
                 fresh.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, nonce))
                 fresh.updateAAD(aad)
                 fresh.doFinal(plaintext)
@@ -203,7 +203,7 @@ class JcaAesGcmAead(
         synchronized(encryptLock) {
             val reuse = recentEncryptNonces.any { it.contentEquals(nonce) }
             if (reuse) {
-                val fresh = Cipher.getInstance("AES/GCM/NoPadding")
+                val fresh = gcmCipher()
                 fresh.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, nonce))
                 fresh.updateAAD(aad, aadOffset, aadLength)
                 fresh.doFinal(plaintext, plaintextOffset, plaintextLength)
@@ -247,7 +247,7 @@ class JcaAesGcmAead(
             val reuse = recentEncryptNonces.any { it.contentEquals(nonce) }
             val cipher: Cipher
             if (reuse) {
-                cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher = gcmCipher()
                 cipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, nonce))
             } else {
                 cipher = encryptCipher
@@ -277,3 +277,9 @@ class JcaAesGcmAead(
         private const val NONCE_HISTORY_LIMIT = 8
     }
 }
+
+/** AES-GCM bound to its provider, so each init() skips Android's provider walk (see [boundCipher]). */
+private fun gcmCipher(): Cipher =
+    boundCipher("AES/GCM/NoPadding") {
+        it.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(16), "AES"), GCMParameterSpec(128, ByteArray(12)))
+    }

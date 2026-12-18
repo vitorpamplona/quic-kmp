@@ -56,8 +56,8 @@ class JcaChaCha20Poly1305Aead(
     override val integrityLimit: Long = 1L shl 36
 
     private val keySpec = SecretKeySpec(key, "ChaCha20")
-    private val encryptCipher: Cipher = Cipher.getInstance("ChaCha20-Poly1305")
-    private val decryptCipher: Cipher = Cipher.getInstance("ChaCha20-Poly1305")
+    private val encryptCipher: Cipher = chachaCipher()
+    private val decryptCipher: Cipher = chachaCipher()
 
     // Disjoint monitors so encrypt and decrypt don't serialize against each
     // other. seal-family holds encryptLock; open-family holds decryptLock.
@@ -141,7 +141,7 @@ class JcaChaCha20Poly1305Aead(
         val reuse = recentEncryptNonces.any { it.contentEquals(nonce) }
         val cipher: Cipher
         if (reuse) {
-            cipher = Cipher.getInstance("ChaCha20-Poly1305")
+            cipher = chachaCipher()
             cipher.init(Cipher.ENCRYPT_MODE, keySpec, IvParameterSpec(nonce))
         } else {
             cipher = encryptCipher
@@ -223,3 +223,9 @@ class JcaChaCha20Poly1305Aead(
         private val EMPTY_BYTES = ByteArray(0)
     }
 }
+
+/** ChaCha20-Poly1305 bound to its provider (see [boundCipher]). */
+private fun chachaCipher(): Cipher =
+    boundCipher("ChaCha20-Poly1305") {
+        it.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(32), "ChaCha20"), IvParameterSpec(ByteArray(12)))
+    }
