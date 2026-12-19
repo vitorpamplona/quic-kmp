@@ -143,4 +143,20 @@ class JcaAesGcmAeadTest {
         val again = aead.seal(key, nonce0.copyOf(), aad, plaintext)
         assertContentEquals(plaintext, aead.open(key, nonce0, aad, again))
     }
+
+    @Test
+    fun rebuild_still_takes_the_fresh_cipher_after_the_history_wraps() {
+        // More packets than the history holds, through one scratch array like the writer, then a
+        // rebuild of the newest packet number: it must be recognised as a repeat and succeed.
+        val aead = JcaAesGcmAead(key)
+        val plaintext = "wrap".encodeToByteArray()
+        val scratch = ByteArray(12)
+        for (pn in 0 until 20) {
+            nonce0.copyInto(scratch)
+            scratch[11] = (scratch[11].toInt() xor pn).toByte()
+            aead.seal(key, scratch, aad, plaintext)
+        }
+        val again = aead.seal(key, scratch, aad, plaintext)
+        assertContentEquals(plaintext, aead.open(key, scratch, aad, again))
+    }
 }

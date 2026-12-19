@@ -21,11 +21,12 @@
 package com.vitorpamplona.quic.crypto
 
 import com.vitorpamplona.crypto.chacha.ChaCha20Core
+import java.security.Provider
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * A Cipher bound to the provider that [probeInit] selects on a throwaway init.
+ * Makes Ciphers bound to the provider that [probeInit] selects on a throwaway init.
  *
  * `Cipher.getInstance(transformation)` defers choosing a provider until init(). OpenJDK chooses
  * once, on the first init(), and keeps that provider. Android's Cipher chooses again on every
@@ -34,30 +35,49 @@ import javax.crypto.spec.SecretKeySpec
  * from `getInstance(transformation, provider)` only considers that provider. On desktop JVMs this
  * changes nothing. (A Cipher built around a fixed CipherSpi would skip even that, but Conscrypt's
  * CipherSpis misbehave or crash outside their own Cipher, so don't.)
+ *
+ * The probe runs once per factory, on the first [create], not once per Cipher: every AEAD key
+ * (each connection, each key update) and every nonce-rebuild Cipher would otherwise pay a second
+ * `getInstance` and a throwaway init. A provider installed after that first call is not picked
+ * up; apps install theirs (e.g. Conscrypt) at startup, before any QUIC traffic. A probe that
+ * throws (say NoSuchAlgorithmException) is not cached, so callers keep seeing that exception.
  */
-internal fun boundCipher(
-    transformation: String,
+internal class BoundCipherFactory(
+    private val transformation: String,
     probeInit: (Cipher) -> Unit,
-): Cipher {
-    val probe = Cipher.getInstance(transformation)
-    probeInit(probe)
-    return Cipher.getInstance(transformation, probe.provider)
+) {
+    private val provider: Provider by lazy {
+        Cipher.getInstance(transformation).also(probeInit).provider
+    }
+
+    fun create(): Cipher = Cipher.getInstance(transformation, provider)
 }
 
+private val aesEcbFactory =
+    BoundCipherFactory("AES/ECB/NoPadding") { it.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(16), "AES")) }
+
 /**
- * One thread's header-protection cipher: bound to its provider ([boundCipher]) and keyed only when
- * the key changes. ECB has no IV, so a cipher keyed once encrypts any number of blocks. The key
- * differs between encryption levels and between connections sharing a thread (header-protection
- * keys are never updated, RFC 9001 §6); comparing 16 bytes catches that for far less than init().
+ * One thread's header-protection cipher: bound to its provider ([BoundCipherFactory]) and keyed
+ * only when the key changes. ECB has no IV, so a cipher keyed once encrypts any number of blocks.
+ * The key differs between encryption levels, between the send and receive directions, and between
+ * connections sharing a thread (header-protection keys are never updated, RFC 9001 §6); comparing
+ * the key bytes catches that for far less than init().
+ *
+ * The remembered key lives in one reused buffer, so a re-key overwrites it instead of allocating
+ * another copy. [keySet] is cleared before init() and set only after it succeeds: if init() throws, the
+ * next call re-keys instead of trusting a cipher left in a provider-defined state.
  */
 private class EcbState {
-    val cipher: Cipher = boundCipher("AES/ECB/NoPadding") { it.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(16), "AES")) }
-    private var key: ByteArray? = null
+    val cipher: Cipher = aesEcbFactory.create()
+    private var key = ByteArray(16)
+    private var keySet = false
 
     fun keyed(k: ByteArray): Cipher {
-        if (key?.contentEquals(k) != true) {
+        if (!keySet || !key.contentEquals(k)) {
+            keySet = false
             cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(k, "AES"))
-            key = k.copyOf()
+            if (key.size == k.size) k.copyInto(key) else key = k.copyOf()
+            keySet = true
         }
         return cipher
     }

@@ -24,6 +24,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
+import kotlin.test.assertFails
 
 /**
  * [PlatformAesOneBlock] keeps one cipher per thread and re-keys it only when the key changes.
@@ -73,6 +74,15 @@ class PlatformAesOneBlockKeyCacheTest {
         val b = block(7)
         assertContentEquals(reference(k, b), PlatformAesOneBlock.encrypt(k, b))
         k[0] = (k[0] + 1).toByte()
+        assertContentEquals(reference(k, b), PlatformAesOneBlock.encrypt(k, b))
+    }
+
+    @Test
+    fun `a failed re-key does not leave the old key trusted`() {
+        val k = key(8)
+        val b = block(9)
+        assertContentEquals(reference(k, b), PlatformAesOneBlock.encrypt(k, b))
+        assertFails { PlatformAesOneBlock.encrypt(ByteArray(15), b) }
         assertContentEquals(reference(k, b), PlatformAesOneBlock.encrypt(k, b))
     }
 }

@@ -73,7 +73,7 @@ class JcaChaCha20Poly1305Aead(
      * back to a fresh `Cipher.getInstance` to avoid fighting the
      * provider's safety check.
      */
-    private val recentEncryptNonces = ArrayDeque<ByteArray>()
+    private val recentEncryptNonces = NonceHistory(NONCE_HISTORY_LIMIT)
 
     override fun seal(
         key: ByteArray,
@@ -138,7 +138,7 @@ class JcaChaCha20Poly1305Aead(
         output: ByteArray?,
         outputOffset: Int,
     ): Pair<ByteArray, Int> {
-        val reuse = recentEncryptNonces.any { it.contentEquals(nonce) }
+        val reuse = recentEncryptNonces.contains(nonce)
         val cipher: Cipher
         if (reuse) {
             cipher = chachaCipher()
@@ -148,9 +148,7 @@ class JcaChaCha20Poly1305Aead(
             try {
                 cipher.init(Cipher.ENCRYPT_MODE, keySpec, IvParameterSpec(nonce))
             } catch (t: Throwable) {
-                if (recentEncryptNonces.lastOrNull()?.contentEquals(nonce) == true) {
-                    recentEncryptNonces.removeLast()
-                }
+                recentEncryptNonces.removeLastIf(nonce)
                 throw t
             }
         }
@@ -166,20 +164,13 @@ class JcaChaCha20Poly1305Aead(
                 out to out.size
             }
         } catch (t: Throwable) {
-            if (!reuse && recentEncryptNonces.lastOrNull()?.contentEquals(nonce) == true) {
-                recentEncryptNonces.removeLast()
-            }
+            if (!reuse) recentEncryptNonces.removeLastIf(nonce)
             throw t
         }
     }
 
     private fun rememberEncryptNonce(nonce: ByteArray) {
-        // A copy: callers may pass one scratch array for every packet and rewrite it in place
-        // (QuicConnectionWriter does), which would make every later nonce "match" this entry.
-        recentEncryptNonces.addLast(nonce.copyOf())
-        while (recentEncryptNonces.size > NONCE_HISTORY_LIMIT) {
-            recentEncryptNonces.removeFirst()
-        }
+        recentEncryptNonces.add(nonce)
     }
 
     override fun open(
@@ -224,8 +215,10 @@ class JcaChaCha20Poly1305Aead(
     }
 }
 
-/** ChaCha20-Poly1305 bound to its provider (see [boundCipher]). */
-private fun chachaCipher(): Cipher =
-    boundCipher("ChaCha20-Poly1305") {
+/** ChaCha20-Poly1305 bound to its provider (see [BoundCipherFactory]). */
+private val chachaFactory =
+    BoundCipherFactory("ChaCha20-Poly1305") {
         it.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(32), "ChaCha20"), IvParameterSpec(ByteArray(12)))
     }
+
+private fun chachaCipher(): Cipher = chachaFactory.create()
