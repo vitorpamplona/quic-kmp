@@ -16,8 +16,25 @@
 #      so endpoints that bind "[::]:443" or "[::]:0" run on an AF_INET socket
 #      instead of dying with EAFNOSUPPORT.
 #
-# Testcases that need real IPv6 (ipv6, connectionmigration's v6 path) can't pass
-# on such a host; treat their results as environment failures.
+# Before running the matrix on such a host:
+#   - Start the Docker daemon if nothing else does (a sandbox often has only the
+#     client): `dockerd &`.
+#   - Install tshark 4.5 or newer, as the runner's README asks; Ubuntu 24.04's
+#     own 4.2 is too old. Wireshark's PPA has current builds:
+#       add-apt-repository -y ppa:wireshark-dev/stable && apt-get install -y tshark
+#     4.2 can't decrypt a packet with a zero-length connection ID (quic-go's
+#     client uses them) once the client's address changes, so rebind-port and
+#     rebind-addr fail with "First server packet on new path did not contain a
+#     PATH_CHALLENGE frame" whatever the server sent.
+#
+# Environment failures on such a host, whatever the endpoints do:
+#   - ipv6.
+#   - connectionmigration, with every peer: the test is dual-stack (its requests
+#     go to server46), and the peers' preferred addresses need server6. picoquic
+#     offers none, ngtcp2's server exits during setup, and quic-go's client
+#     ignores an IPv4-only preferred address. Our own migration is covered by
+#     QuicServerTest and PreferredAddressMigrationTest.
+#   - Every test with the quinn client (it fails against aioquic's server too).
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
