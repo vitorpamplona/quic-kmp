@@ -24,6 +24,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
+import kotlin.test.assertFails
 
 /**
  * [PlatformAesOneBlock] keeps one cipher per thread and re-keys it only when the key changes.
@@ -74,5 +75,38 @@ class PlatformAesOneBlockKeyCacheTest {
         assertContentEquals(reference(k, b), PlatformAesOneBlock.encrypt(k, b))
         k[0] = (k[0] + 1).toByte()
         assertContentEquals(reference(k, b), PlatformAesOneBlock.encrypt(k, b))
+    }
+
+    @Test
+    fun `a failed re-key does not leave the old key trusted`() {
+        val k = key(8)
+        val b = block(9)
+        assertContentEquals(reference(k, b), PlatformAesOneBlock.encrypt(k, b))
+        assertFails { PlatformAesOneBlock.encrypt(ByteArray(15), b) }
+        assertContentEquals(reference(k, b), PlatformAesOneBlock.encrypt(k, b))
+    }
+
+    @Test
+    fun `AES-256 keys and switches between key sizes encrypt under the key given`() {
+        val keys = listOf(key(10), ByteArray(32) { (it * 5 + 1).toByte() }, key(11), ByteArray(32) { (it * 3).toByte() })
+        for (i in 0 until 12) {
+            val k = keys[i % keys.size]
+            val b = block(i)
+            assertContentEquals(reference(k, b), PlatformAesOneBlock.encrypt(k, b), "call $i")
+        }
+    }
+
+    @Test
+    fun `a failed encryption does not break the next call`() {
+        // A failing doFinal must make the next call re-key, which resets the cipher. SunJCE would
+        // recover anyway; this guards providers that skip their reset on failure.
+        val k = key(12)
+        val b = block(13)
+        assertFails { PlatformAesOneBlock.encryptInto(k, b, 0, ByteArray(10), 0) }
+        assertFails { PlatformAesOneBlock.encrypt(k, ByteArray(15)) }
+        assertContentEquals(reference(k, b), PlatformAesOneBlock.encrypt(k, b))
+        val dst = ByteArray(16)
+        PlatformAesOneBlock.encryptInto(k, b, 0, dst, 0)
+        assertContentEquals(reference(k, b), dst)
     }
 }

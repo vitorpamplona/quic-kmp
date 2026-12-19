@@ -79,20 +79,16 @@ class JcaAesGcmAead(
     private val decryptLock = Any()
 
     /**
-     * Last nonce successfully consumed by [seal]. We use a fresh
-     * [Cipher.getInstance] when the caller asks us to seal under the
-     * SAME nonce a second time (RFC 9000 §14 Initial-padding rebuild).
-     *
-     * Recent-history set rather than just the most-recent nonce: a
-     * single intermediate seal between two rebuilds could otherwise
-     * mask a duplicate against the SECOND-most-recent nonce, which
-     * some JCA providers (Conscrypt) reject with
-     * `InvalidAlgorithmParameterException` while others (SunJCE)
-     * silently allow. Bounded at [NONCE_HISTORY_LIMIT] entries — far
-     * more than any legitimate rebuild path needs (typically 1–2),
-     * but cheap to keep.
+     * The last [NONCE_HISTORY_LIMIT] nonces [encryptCipher] was initialised
+     * with. Providers refuse to encrypt again under the (key, nonce) of an
+     * earlier init (SunJCE: `Cannot reuse iv for GCM encryption`), but the
+     * Initial-padding rebuild (RFC 9000 §14.1) legitimately re-seals the
+     * same packet number. A nonce found here is sealed by a fresh Cipher
+     * instead. A history rather than only the last nonce, so a rebuild is
+     * still recognised after other seals in between; 8 is far more than a
+     * rebuild needs (1–2), and cheap to keep. See [initEncrypt].
      */
-    private val recentEncryptNonces = ArrayDeque<ByteArray>()
+    private val recentEncryptNonces = NonceHistory(NONCE_HISTORY_LIMIT)
 
     override fun seal(
         key: ByteArray,
@@ -101,42 +97,31 @@ class JcaAesGcmAead(
         plaintext: ByteArray,
     ): ByteArray =
         synchronized(encryptLock) {
-            val reuse = recentEncryptNonces.any { it.contentEquals(nonce) }
-            if (reuse) {
-                val fresh = gcmCipher()
-                fresh.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, nonce))
-                fresh.updateAAD(aad)
-                fresh.doFinal(plaintext)
-            } else {
-                try {
-                    encryptCipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, nonce))
-                    encryptCipher.updateAAD(aad)
-                    val out = encryptCipher.doFinal(plaintext)
-                    rememberEncryptNonce(nonce)
-                    out
-                } catch (t: Throwable) {
-                    // Any throw mid-`init`/`updateAAD`/`doFinal` leaves the
-                    // cached cipher in a provider-defined state. The next
-                    // legitimate call's `init` should reset it, but if a
-                    // crafted input triggers a partial init the next seal
-                    // could conceivably reuse residual state. Drop the
-                    // most recent nonce from the history so a retry with
-                    // the same nonce takes the safe fresh-Cipher path.
-                    if (recentEncryptNonces.lastOrNull()?.contentEquals(nonce) == true) {
-                        recentEncryptNonces.removeLast()
-                    }
-                    throw t
-                }
-            }
+            val cipher = initEncrypt(nonce)
+            cipher.updateAAD(aad)
+            cipher.doFinal(plaintext)
         }
 
-    private fun rememberEncryptNonce(nonce: ByteArray) {
-        // A copy: callers may pass one scratch array for every packet and rewrite it in place
-        // (QuicConnectionWriter does), which would make every later nonce "match" this entry.
-        recentEncryptNonces.addLast(nonce.copyOf())
-        while (recentEncryptNonces.size > NONCE_HISTORY_LIMIT) {
-            recentEncryptNonces.removeFirst()
+    /**
+     * The cipher to seal under [nonce], already initialised for it. Caller
+     * holds [encryptLock].
+     *
+     * The nonce is remembered BEFORE the cached cipher's init, not after a
+     * successful seal: providers record (key, nonce) during init, so once
+     * init has been attempted any later seal under this nonce (a rebuild, or
+     * a retry after this seal throws) must take a fresh Cipher. Remembering
+     * a nonce whose seal then fails only sends such a retry down the fresh
+     * path, which is where it has to go anyway.
+     */
+    private fun initEncrypt(nonce: ByteArray): Cipher {
+        if (recentEncryptNonces.contains(nonce)) {
+            val fresh = gcmCipher()
+            fresh.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, nonce))
+            return fresh
         }
+        recentEncryptNonces.add(nonce)
+        encryptCipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, nonce))
+        return encryptCipher
     }
 
     override fun open(
@@ -201,26 +186,9 @@ class JcaAesGcmAead(
         plaintextLength: Int,
     ): ByteArray =
         synchronized(encryptLock) {
-            val reuse = recentEncryptNonces.any { it.contentEquals(nonce) }
-            if (reuse) {
-                val fresh = gcmCipher()
-                fresh.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, nonce))
-                fresh.updateAAD(aad, aadOffset, aadLength)
-                fresh.doFinal(plaintext, plaintextOffset, plaintextLength)
-            } else {
-                try {
-                    encryptCipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, nonce))
-                    encryptCipher.updateAAD(aad, aadOffset, aadLength)
-                    val out = encryptCipher.doFinal(plaintext, plaintextOffset, plaintextLength)
-                    rememberEncryptNonce(nonce)
-                    out
-                } catch (t: Throwable) {
-                    if (recentEncryptNonces.lastOrNull()?.contentEquals(nonce) == true) {
-                        recentEncryptNonces.removeLast()
-                    }
-                    throw t
-                }
-            }
+            val cipher = initEncrypt(nonce)
+            cipher.updateAAD(aad, aadOffset, aadLength)
+            cipher.doFinal(plaintext, plaintextOffset, plaintextLength)
         }
 
     /**
@@ -244,33 +212,9 @@ class JcaAesGcmAead(
         outputOffset: Int,
     ): Int =
         synchronized(encryptLock) {
-            val reuse = recentEncryptNonces.any { it.contentEquals(nonce) }
-            val cipher: Cipher
-            if (reuse) {
-                cipher = gcmCipher()
-                cipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, nonce))
-            } else {
-                cipher = encryptCipher
-                try {
-                    cipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, nonce))
-                } catch (t: Throwable) {
-                    if (recentEncryptNonces.lastOrNull()?.contentEquals(nonce) == true) {
-                        recentEncryptNonces.removeLast()
-                    }
-                    throw t
-                }
-            }
-            try {
-                cipher.updateAAD(aad, aadOffset, aadLength)
-                val written = cipher.doFinal(plaintext, plaintextOffset, plaintextLength, output, outputOffset)
-                if (!reuse) rememberEncryptNonce(nonce)
-                written
-            } catch (t: Throwable) {
-                if (!reuse && recentEncryptNonces.lastOrNull()?.contentEquals(nonce) == true) {
-                    recentEncryptNonces.removeLast()
-                }
-                throw t
-            }
+            val cipher = initEncrypt(nonce)
+            cipher.updateAAD(aad, aadOffset, aadLength)
+            cipher.doFinal(plaintext, plaintextOffset, plaintextLength, output, outputOffset)
         }
 
     private companion object {
@@ -278,8 +222,10 @@ class JcaAesGcmAead(
     }
 }
 
-/** AES-GCM bound to its provider, so each init() skips Android's provider walk (see [boundCipher]). */
-private fun gcmCipher(): Cipher =
-    boundCipher("AES/GCM/NoPadding") {
+/** AES-GCM bound to its provider, so each init() skips Android's provider walk (see [BoundCipherFactory]). */
+private val gcmFactory =
+    BoundCipherFactory("AES/GCM/NoPadding") {
         it.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(16), "AES"), GCMParameterSpec(128, ByteArray(12)))
     }
+
+private fun gcmCipher(): Cipher = gcmFactory.create()

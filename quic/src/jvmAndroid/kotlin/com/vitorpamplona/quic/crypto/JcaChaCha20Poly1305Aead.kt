@@ -65,15 +65,13 @@ class JcaChaCha20Poly1305Aead(
     private val decryptLock = Any()
 
     /**
-     * Last-N nonces successfully consumed by [seal] / [sealRange] /
-     * [sealInto]. JCA's ChaCha20-Poly1305 (like AES-GCM) refuses to
-     * encrypt under a (key, nonce) pair already used by THIS cipher
-     * instance — even when the reuse is legitimate (Initial-padding
-     * rebuild). When we detect a reuse against this history we fall
-     * back to a fresh `Cipher.getInstance` to avoid fighting the
-     * provider's safety check.
+     * The last [NONCE_HISTORY_LIMIT] nonces [encryptCipher] was initialised
+     * with. JCA's ChaCha20-Poly1305 (like AES-GCM) refuses to encrypt again
+     * under the (key, nonce) of an earlier init, even when the reuse is
+     * legitimate (Initial-padding rebuild); a nonce found here is sealed by
+     * a fresh Cipher instead. See [JcaAesGcmAead] and [initEncrypt].
      */
-    private val recentEncryptNonces = ArrayDeque<ByteArray>()
+    private val recentEncryptNonces = NonceHistory(NONCE_HISTORY_LIMIT)
 
     override fun seal(
         key: ByteArray,
@@ -82,8 +80,9 @@ class JcaChaCha20Poly1305Aead(
         plaintext: ByteArray,
     ): ByteArray =
         synchronized(encryptLock) {
-            sealCommon(nonce, aad, 0, aad.size, plaintext, 0, plaintext.size, output = null, outputOffset = 0)
-                .first
+            val cipher = initEncrypt(nonce)
+            cipher.updateAAD(aad)
+            cipher.doFinal(plaintext)
         }
 
     override fun sealRange(
@@ -97,8 +96,9 @@ class JcaChaCha20Poly1305Aead(
         plaintextLength: Int,
     ): ByteArray =
         synchronized(encryptLock) {
-            sealCommon(nonce, aad, aadOffset, aadLength, plaintext, plaintextOffset, plaintextLength, output = null, outputOffset = 0)
-                .first
+            val cipher = initEncrypt(nonce)
+            cipher.updateAAD(aad, aadOffset, aadLength)
+            cipher.doFinal(plaintext, plaintextOffset, plaintextLength)
         }
 
     override fun sealInto(
@@ -114,72 +114,26 @@ class JcaChaCha20Poly1305Aead(
         outputOffset: Int,
     ): Int =
         synchronized(encryptLock) {
-            sealCommon(nonce, aad, aadOffset, aadLength, plaintext, plaintextOffset, plaintextLength, output, outputOffset)
-                .second
+            val cipher = initEncrypt(nonce)
+            cipher.updateAAD(aad, aadOffset, aadLength)
+            cipher.doFinal(plaintext, plaintextOffset, plaintextLength, output, outputOffset)
         }
 
     /**
-     * Shared seal path for all three entry points. Returns
-     * `(freshOrEmpty, bytesWritten)`:
-     *  - When [output] is null we allocate the result internally,
-     *    return it as `freshOrEmpty`, and `bytesWritten` is its size.
-     *  - When [output] is non-null we write into it at [outputOffset],
-     *    return an empty array as `freshOrEmpty` (caller ignores), and
-     *    `bytesWritten` is the number of bytes written.
+     * The cipher to seal under [nonce], already initialised for it. Caller
+     * holds [encryptLock]. The nonce is remembered before the cached
+     * cipher's init, because the provider records (key, nonce) during init:
+     * a retry after a failed seal must take a fresh Cipher too.
      */
-    private fun sealCommon(
-        nonce: ByteArray,
-        aad: ByteArray,
-        aadOffset: Int,
-        aadLength: Int,
-        plaintext: ByteArray,
-        plaintextOffset: Int,
-        plaintextLength: Int,
-        output: ByteArray?,
-        outputOffset: Int,
-    ): Pair<ByteArray, Int> {
-        val reuse = recentEncryptNonces.any { it.contentEquals(nonce) }
-        val cipher: Cipher
-        if (reuse) {
-            cipher = chachaCipher()
-            cipher.init(Cipher.ENCRYPT_MODE, keySpec, IvParameterSpec(nonce))
-        } else {
-            cipher = encryptCipher
-            try {
-                cipher.init(Cipher.ENCRYPT_MODE, keySpec, IvParameterSpec(nonce))
-            } catch (t: Throwable) {
-                if (recentEncryptNonces.lastOrNull()?.contentEquals(nonce) == true) {
-                    recentEncryptNonces.removeLast()
-                }
-                throw t
-            }
+    private fun initEncrypt(nonce: ByteArray): Cipher {
+        if (recentEncryptNonces.contains(nonce)) {
+            val fresh = chachaCipher()
+            fresh.init(Cipher.ENCRYPT_MODE, keySpec, IvParameterSpec(nonce))
+            return fresh
         }
-        try {
-            cipher.updateAAD(aad, aadOffset, aadLength)
-            return if (output != null) {
-                val written = cipher.doFinal(plaintext, plaintextOffset, plaintextLength, output, outputOffset)
-                if (!reuse) rememberEncryptNonce(nonce)
-                EMPTY_BYTES to written
-            } else {
-                val out = cipher.doFinal(plaintext, plaintextOffset, plaintextLength)
-                if (!reuse) rememberEncryptNonce(nonce)
-                out to out.size
-            }
-        } catch (t: Throwable) {
-            if (!reuse && recentEncryptNonces.lastOrNull()?.contentEquals(nonce) == true) {
-                recentEncryptNonces.removeLast()
-            }
-            throw t
-        }
-    }
-
-    private fun rememberEncryptNonce(nonce: ByteArray) {
-        // A copy: callers may pass one scratch array for every packet and rewrite it in place
-        // (QuicConnectionWriter does), which would make every later nonce "match" this entry.
-        recentEncryptNonces.addLast(nonce.copyOf())
-        while (recentEncryptNonces.size > NONCE_HISTORY_LIMIT) {
-            recentEncryptNonces.removeFirst()
-        }
+        recentEncryptNonces.add(nonce)
+        encryptCipher.init(Cipher.ENCRYPT_MODE, keySpec, IvParameterSpec(nonce))
+        return encryptCipher
     }
 
     override fun open(
@@ -220,12 +174,13 @@ class JcaChaCha20Poly1305Aead(
 
     private companion object {
         private const val NONCE_HISTORY_LIMIT = 8
-        private val EMPTY_BYTES = ByteArray(0)
     }
 }
 
-/** ChaCha20-Poly1305 bound to its provider (see [boundCipher]). */
-private fun chachaCipher(): Cipher =
-    boundCipher("ChaCha20-Poly1305") {
+/** ChaCha20-Poly1305 bound to its provider (see [BoundCipherFactory]). */
+private val chachaFactory =
+    BoundCipherFactory("ChaCha20-Poly1305") {
         it.init(Cipher.ENCRYPT_MODE, SecretKeySpec(ByteArray(32), "ChaCha20"), IvParameterSpec(ByteArray(12)))
     }
+
+private fun chachaCipher(): Cipher = chachaFactory.create()
