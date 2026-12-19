@@ -46,31 +46,6 @@ class NonceHistoryTest {
     }
 
     @Test
-    fun `removeLastIf only drops a matching newest entry`() {
-        val h = NonceHistory(4)
-        h.add(n(1))
-        h.add(n(2))
-        h.removeLastIf(n(1))
-        assertTrue(h.contains(n(1)))
-        assertTrue(h.contains(n(2)))
-        h.removeLastIf(n(2))
-        assertFalse(h.contains(n(2)))
-        assertTrue(h.contains(n(1)))
-    }
-
-    @Test
-    fun `removal from a full ring then adding keeps the right entries`() {
-        val h = NonceHistory(4)
-        for (i in 0 until 6) h.add(n(i))
-        h.removeLastIf(n(5))
-        h.add(n(6))
-        h.add(n(7))
-        assertFalse(h.contains(n(2)), "oldest is evicted once the ring is full again")
-        assertFalse(h.contains(n(5)))
-        for (i in listOf(3, 4, 6, 7)) assertTrue(h.contains(n(i)), "nonce $i should be held")
-    }
-
-    @Test
     fun `nonces of another length are stored and matched too`() {
         val h = NonceHistory(2)
         h.add(n(1))
@@ -83,9 +58,15 @@ class NonceHistoryTest {
     }
 
     @Test
-    fun `an empty history contains nothing and ignores removal`() {
-        val h = NonceHistory(8)
-        h.removeLastIf(n(0))
-        assertFalse(h.contains(n(0)))
+    fun `an empty history contains nothing`() {
+        assertFalse(NonceHistory(8).contains(n(0)))
+    }
+
+    @Test
+    fun `wrapping the ring twice keeps exactly the newest entries`() {
+        val h = NonceHistory(3)
+        for (i in 0 until 7) h.add(n(i))
+        for (i in 0 until 4) assertFalse(h.contains(n(i)), "nonce $i should be evicted")
+        for (i in 4 until 7) assertTrue(h.contains(n(i)), "nonce $i should be held")
     }
 }

@@ -64,15 +64,17 @@ private val aesEcbFactory =
  * the key bytes catches that for far less than init().
  *
  * The remembered key lives in one reused buffer, so a re-key overwrites it instead of allocating
- * another copy. [keySet] is cleared before init() and set only after it succeeds: if init() throws, the
- * next call re-keys instead of trusting a cipher left in a provider-defined state.
+ * another copy. [keySet] is cleared before init() and whenever an encryption throws, and set only
+ * after init() succeeds: after any failure the next call re-keys, which resets the cipher, instead
+ * of trusting one left in a provider-defined state (Conscrypt's source suggests it skips its
+ * reset when a doFinal fails).
  */
 private class EcbState {
     val cipher: Cipher = aesEcbFactory.create()
     private var key = ByteArray(16)
     private var keySet = false
 
-    fun keyed(k: ByteArray): Cipher {
+    private fun keyed(k: ByteArray): Cipher {
         if (!keySet || !key.contentEquals(k)) {
             keySet = false
             cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(k, "AES"))
@@ -80,6 +82,32 @@ private class EcbState {
             keySet = true
         }
         return cipher
+    }
+
+    fun encrypt(
+        k: ByteArray,
+        block: ByteArray,
+    ): ByteArray =
+        try {
+            keyed(k).doFinal(block)
+        } catch (t: Throwable) {
+            keySet = false
+            throw t
+        }
+
+    fun encryptInto(
+        k: ByteArray,
+        src: ByteArray,
+        srcOffset: Int,
+        dst: ByteArray,
+        dstOffset: Int,
+    ) {
+        try {
+            keyed(k).doFinal(src, srcOffset, 16, dst, dstOffset)
+        } catch (t: Throwable) {
+            keySet = false
+            throw t
+        }
     }
 }
 
@@ -90,7 +118,7 @@ private class EcbState {
  * packet — which is the dominant cost for a 16-byte one-shot AEAD-less call.
  *
  * `ThreadLocal` is safe here because every call encrypts under the key it is
- * given: [EcbState.keyed] re-keys whenever the key differs from the one the
+ * given: [EcbState] re-keys whenever the key differs from the one the
  * thread's cipher holds, so a coroutine that hops dispatchers between calls
  * just lands on whichever thread's cached `Cipher` it ends up on.
  */
@@ -104,7 +132,7 @@ actual val PlatformAesOneBlock: AesOneBlockEncrypt =
         ): ByteArray {
             // .get() is non-null because withInitial supplies a Cipher, but
             // Kotlin sees the Java return type as platform-nullable.
-            return aesEcbCipher.get()!!.keyed(key).doFinal(block)
+            return aesEcbCipher.get()!!.encrypt(key, block)
         }
 
         override fun encryptInto(
@@ -119,7 +147,7 @@ actual val PlatformAesOneBlock: AesOneBlockEncrypt =
             // would have done AND the freshly-allocated 16-byte ciphertext
             // the no-offset doFinal returns. Per-packet HP cost on the hot
             // path drops from two 16-byte ByteArrays to zero.
-            aesEcbCipher.get()!!.keyed(key).doFinal(src, srcOffset, 16, dst, dstOffset)
+            aesEcbCipher.get()!!.encryptInto(key, src, srcOffset, dst, dstOffset)
         }
     }
 

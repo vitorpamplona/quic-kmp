@@ -21,7 +21,7 @@
 package com.vitorpamplona.quic.crypto
 
 /**
- * The last [capacity] nonces an AEAD sealed under its cached Cipher, so a repeated nonce (the
+ * The last [capacity] nonces an AEAD initialised its cached Cipher with, so a repeated nonce (the
  * Initial-padding rebuild) can be sent to a fresh Cipher instead. Callers hold their own lock.
  *
  * It stores copies, never the caller's array: the packet writer passes one scratch nonce array for
@@ -34,15 +34,15 @@ internal class NonceHistory(
 ) {
     private val slots = arrayOfNulls<ByteArray>(capacity)
 
-    /** Where the next [add] writes; the newest entry is just before it. */
+    /** Where the next [add] writes: the oldest entry once the ring is full. */
     private var next = 0
+
+    /** Slots in use; they are always `0 until size`, since entries are never removed. */
     private var size = 0
 
-    private fun slotBack(back: Int) = slots[(next - 1 - back + 2 * capacity) % capacity]!!
-
     fun contains(nonce: ByteArray): Boolean {
-        for (back in 0 until size) {
-            if (slotBack(back).contentEquals(nonce)) return true
+        for (i in 0 until size) {
+            if (slots[i]!!.contentEquals(nonce)) return true
         }
         return false
     }
@@ -53,13 +53,5 @@ internal class NonceHistory(
         if (slot != null && slot.size == nonce.size) nonce.copyInto(slot) else slots[next] = nonce.copyOf()
         next = (next + 1) % capacity
         if (size < capacity) size++
-    }
-
-    /** Forgets the newest entry if it equals [nonce] (its seal failed after it was remembered). */
-    fun removeLastIf(nonce: ByteArray) {
-        if (size > 0 && slotBack(0).contentEquals(nonce)) {
-            next = (next - 1 + capacity) % capacity
-            size--
-        }
     }
 }
