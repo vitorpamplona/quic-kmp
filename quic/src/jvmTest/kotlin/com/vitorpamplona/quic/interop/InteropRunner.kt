@@ -146,7 +146,7 @@ fun main(args: Array<String>) {
     // Flush + close the qlog file before exiting. Without this, an
     // exitProcess() call below could leave the trailing events
     // unflushed.
-    runCatching { qlogWriter?.close() }
+    val _ = runCatching { qlogWriter?.close() }
 
     when (outcome) {
         is InteropOutcome.Connected -> {

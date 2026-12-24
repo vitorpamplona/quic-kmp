@@ -1,12 +1,12 @@
 [versions]
-agp = "9.4.1"
+agp = "9.5.3"
 android-compileSdk = "37"
 android-minSdk = "26"
 # From Nostr + Blossom (settings.gradle.kts). 2.1.2 is the first release on both Maven Central and
 # Nostr with the same files, so a release built on it resolves from either; it has 2.1.1's sources.
-cryptoKmp = "2.1.2"
-jacksonModuleKotlin = "2.22.4"
-kotlin = "2.4.21"
+cryptoKmp = "2.2.0"
+jacksonModuleKotlin = "2.23.1"
+kotlin = "2.5.0"
 kotlinxCoroutines = "1.11.0"
 mavenPublish = "0.37.0"
 spotless = "8.12.0"

@@ -79,7 +79,7 @@ class QuicConnectionDriverLifecycleTest {
 
     @AfterTest
     fun tearDown() {
-        runCatching { blackhole.close() }
+        val _ = runCatching { blackhole.close() }
     }
 
     @Test

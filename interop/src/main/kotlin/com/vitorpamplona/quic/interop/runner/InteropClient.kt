@@ -504,9 +504,9 @@ private fun runTransferTest(
                     runCatching { conn.awaitHandshake() }.onFailure { currentCoroutineContext().ensureActive() }
                 }
             if (handshake == null || handshake.isFailure) {
-                runCatching { driver.close() }
+                val _ = runCatching { driver.close() }
                 conn.tls.clientRandom?.let { keyLogger?.flush(it) }
-                runCatching { qlogWriter?.close() }
+                val _ = runCatching { qlogWriter?.close() }
                 return@runBlocking "handshake_failed"
             }
 
@@ -723,9 +723,9 @@ private fun runTransferTest(
                     if (anyFailed) "request_failed" else "ok"
                 } ?: "transfer_timeout"
 
-            runCatching { driver.close() }
+            val _ = runCatching { driver.close() }
             conn.tls.clientRandom?.let { keyLogger?.flush(it) }
-            runCatching { qlogWriter?.close() }
+            val _ = runCatching { qlogWriter?.close() }
             delay(50)
             outcome
         }
@@ -981,9 +981,9 @@ private suspend fun runOneResumptionConnection(
             runCatching { conn.awaitHandshake() }.onFailure { currentCoroutineContext().ensureActive() }
         }
     if (handshake == null || handshake.isFailure) {
-        runCatching { driver.close() }
+        val _ = runCatching { driver.close() }
         conn.tls.clientRandom?.let { keyLogger?.flush(it) }
-        runCatching { qlogWriter?.close() }
+        val _ = runCatching { qlogWriter?.close() }
         return "handshake_failed"
     }
 
@@ -1064,9 +1064,9 @@ private suspend fun runOneResumptionConnection(
     // sometimes alongside the response stream's FIN.
     delay(200)
 
-    runCatching { driver.close() }
+    val _ = runCatching { driver.close() }
     conn.tls.clientRandom?.let { keyLogger?.flush(it) }
-    runCatching { qlogWriter?.close() }
+    val _ = runCatching { qlogWriter?.close() }
     return if (anyFailed) "request_failed" else "ok"
 }
 
@@ -1164,9 +1164,9 @@ private fun runMulticonnectTest(
                         runCatching { conn.awaitHandshake() }.onFailure { currentCoroutineContext().ensureActive() }
                     }
                 if (handshake == null || handshake.isFailure) {
-                    runCatching { driver.close() }
+                    val _ = runCatching { driver.close() }
                     conn.tls.clientRandom?.let { keyLogger?.flush(it) }
-                    runCatching { qlogWriter?.close() }
+                    val _ = runCatching { qlogWriter?.close() }
                     return@runBlocking "handshake_failed[$idx]"
                 }
 
@@ -1196,24 +1196,24 @@ private fun runMulticonnectTest(
                     }
 
                 if (resp == null) {
-                    runCatching { driver.close() }
+                    val _ = runCatching { driver.close() }
                     conn.tls.clientRandom?.let { keyLogger?.flush(it) }
-                    runCatching { qlogWriter?.close() }
+                    val _ = runCatching { qlogWriter?.close() }
                     return@runBlocking "transfer_timeout[$idx]"
                 }
                 if (resp.status != 200) {
                     System.err.println("[multiconnect:$idx] GET ${url.path} → status ${resp.status}")
-                    runCatching { driver.close() }
+                    val _ = runCatching { driver.close() }
                     conn.tls.clientRandom?.let { keyLogger?.flush(it) }
-                    runCatching { qlogWriter?.close() }
+                    val _ = runCatching { qlogWriter?.close() }
                     return@runBlocking "request_failed[$idx]"
                 }
                 val name = url.path.substringAfterLast('/').ifBlank { "index" }
                 File(downloadsDir, name).writeBytes(resp.body)
 
-                runCatching { driver.close() }
+                val _ = runCatching { driver.close() }
                 conn.tls.clientRandom?.let { keyLogger?.flush(it) }
-                runCatching { qlogWriter?.close() }
+                val _ = runCatching { qlogWriter?.close() }
                 // Tiny breather so the just-closed driver / socket release
                 // their resources before the next iteration grabs a new
                 // ephemeral UDP port. Without this, the kernel occasionally

@@ -247,7 +247,7 @@ class PeerStreamCreditExtensionTest {
         // valid; just swallow the exception.
         val beforeUniCap = conn.advertisedMaxStreamsUni
         val beforeBidiCap = conn.advertisedMaxStreamsBidi
-        runCatching { drainOutbound(conn, nowMillis = 0L) }
+        val _ = runCatching { drainOutbound(conn, nowMillis = 0L) }
         val frames = mutableListOf<com.vitorpamplona.quic.frame.Frame>()
         if (conn.advertisedMaxStreamsUni > beforeUniCap) {
             frames += MaxStreamsFrame(bidi = false, maxStreams = conn.advertisedMaxStreamsUni)

@@ -92,7 +92,7 @@ actual class UdpServerSocket private constructor(
 
     actual override fun close() {
         if (closed.compareAndSet(false, true)) {
-            runCatching { channel.close() }
+            val _ = runCatching { channel.close() }
             recvExecutor.shutdownNow()
             sendExecutor.shutdownNow()
         }
@@ -116,18 +116,19 @@ actual class UdpServerSocket private constructor(
             withContext(Dispatchers.IO) {
                 val channel = DatagramChannel.open()
                 channel.configureBlocking(true)
-                runCatching { channel.setOption(StandardSocketOptions.SO_RCVBUF, 4 * 1024 * 1024) }
-                runCatching { channel.setOption(StandardSocketOptions.SO_SNDBUF, 4 * 1024 * 1024) }
-                runCatching { channel.setOption(StandardSocketOptions.IP_TOS, ECT0_TOS_BITS) }
-                runCatching {
-                    val option =
-                        Class
-                            .forName("jdk.net.ExtendedSocketOptions")
-                            .getField("IP_DONTFRAGMENT")
-                            .get(null)
-                    @Suppress("UNCHECKED_CAST")
-                    channel.setOption(option as java.net.SocketOption<Boolean>, true)
-                }
+                val _ = runCatching { channel.setOption(StandardSocketOptions.SO_RCVBUF, 4 * 1024 * 1024) }
+                val _ = runCatching { channel.setOption(StandardSocketOptions.SO_SNDBUF, 4 * 1024 * 1024) }
+                val _ = runCatching { channel.setOption(StandardSocketOptions.IP_TOS, ECT0_TOS_BITS) }
+                val _ =
+                    runCatching {
+                        val option =
+                            Class
+                                .forName("jdk.net.ExtendedSocketOptions")
+                                .getField("IP_DONTFRAGMENT")
+                                .get(null)
+                        @Suppress("UNCHECKED_CAST")
+                        channel.setOption(option as java.net.SocketOption<Boolean>, true)
+                    }
                 channel.bind(if (host == null) InetSocketAddress(port) else InetSocketAddress(InetAddress.getByName(host), port))
                 UdpServerSocket(channel)
             }

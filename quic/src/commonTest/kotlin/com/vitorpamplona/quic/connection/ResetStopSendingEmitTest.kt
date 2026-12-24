@@ -53,7 +53,7 @@ class ResetStopSendingEmitTest {
             stream.resetStream(errorCode = 7L)
 
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -85,7 +85,7 @@ class ResetStopSendingEmitTest {
             stream.resetStream(errorCode = 3L)
 
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val tokens =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -104,7 +104,7 @@ class ResetStopSendingEmitTest {
             val client = handshakedClient()
             val stream = client.openUniStream()
             stream.resetStream(errorCode = 13L)
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
 
             val firstEntry =
                 client.application.sentPackets.entries
@@ -126,7 +126,7 @@ class ResetStopSendingEmitTest {
             assertTrue(stream.resetEmitPending, "loss must re-flag resetEmitPending")
 
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 2L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 2L) }
             val replay =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -148,7 +148,7 @@ class ResetStopSendingEmitTest {
             val client = handshakedClient()
             val stream = client.openUniStream()
             stream.resetStream(errorCode = 99L)
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
 
             val packet =
                 client.application.sentPackets.entries
@@ -186,7 +186,7 @@ class ResetStopSendingEmitTest {
             stream.stopSending(errorCode = 5L)
 
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -222,7 +222,7 @@ class ResetStopSendingEmitTest {
             stream.send.enqueue("more-bytes".encodeToByteArray()) // +10 bytes
             stream.resetStream(errorCode = 99L)
 
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val tokenEntry =
                 client.application.sentPackets.entries
                     .firstOrNull { it.value.tokens.any { t -> t is RecoveryToken.ResetStream } }
@@ -243,7 +243,7 @@ class ResetStopSendingEmitTest {
             stream.stopSending(errorCode = 5L)
             stream.stopSending(errorCode = 42L)
 
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val tokenEntry =
                 client.application.sentPackets.entries
                     .firstOrNull { it.value.tokens.any { t -> t is RecoveryToken.StopSending } }
@@ -280,7 +280,7 @@ class ResetStopSendingEmitTest {
 
             // Next drain emits the NEW_CONNECTION_ID frame and clears the map.
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val replay =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }

@@ -52,7 +52,7 @@ class RetransmitIntegrationTest {
             //    MAX_STREAMS_UNI in its next drain.
             crossPeerUniHalfWindow(client)
             val capBefore = client.advertisedMaxStreamsUni
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val capAfterFirstDrain = client.advertisedMaxStreamsUni
             assertTrue(capAfterFirstDrain > capBefore, "writer must have advertised a higher cap")
 
@@ -114,7 +114,7 @@ class RetransmitIntegrationTest {
             //    in a NEW packet (different PN). The pending* field
             //    is cleared after drain.
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 3L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 3L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -143,7 +143,7 @@ class RetransmitIntegrationTest {
 
             // First bump.
             crossPeerUniHalfWindow(client)
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val firstCap = client.advertisedMaxStreamsUni
 
             // Second bump: open more peer-uni streams to cross the
@@ -156,7 +156,7 @@ class RetransmitIntegrationTest {
             } finally {
                 client.streamsLock.unlock()
             }
-            runCatching { drainOutbound(client, nowMillis = 2L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 2L) }
             val secondCap = client.advertisedMaxStreamsUni
             assertTrue(secondCap > firstCap, "second drain must advertise a still-higher cap; saw $firstCap → $secondCap")
 

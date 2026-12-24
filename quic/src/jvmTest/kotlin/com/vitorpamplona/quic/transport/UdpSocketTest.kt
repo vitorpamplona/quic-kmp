@@ -43,7 +43,7 @@ class UdpSocketTest {
 
     @AfterTest
     fun tearDown() {
-        runCatching { peer.close() }
+        val _ = runCatching { peer.close() }
     }
 
     private fun threadNames(): List<String> = Thread.getAllStackTraces().keys.map { it.name }
