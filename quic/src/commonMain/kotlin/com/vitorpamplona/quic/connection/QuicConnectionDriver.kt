@@ -209,7 +209,7 @@ class QuicConnectionDriver(
             val send = connection.sendOnServerPath ?: return
             while (true) {
                 val (path, datagram) = connection.streamsLock.withLock { drainServerProbeResponse(connection, nowMillis()) } ?: break
-                runCatching { send(path, datagram) }
+                val _ = runCatching { send(path, datagram) }
             }
             return
         }
@@ -240,7 +240,7 @@ class QuicConnectionDriver(
                 while (true) {
                     val out = connection.streamsLock.withLock { drainProbe(connection, nowMillis()) } ?: break
                     // A send failure on the probe path just means the probe fails by timeout.
-                    runCatching { socket.send(out) }
+                    val _ = runCatching { socket.send(out) }
                 }
             }
 
@@ -312,7 +312,7 @@ class QuicConnectionDriver(
             sendLoopUntilClosed()
         } finally {
             // A locally detected error closed the connection: tell the peer.
-            connection.takeFinalCloseDatagram()?.let { runCatching { activeSocket.send(it) } }
+            val _ = connection.takeFinalCloseDatagram()?.let { runCatching { activeSocket.send(it) } }
         }
     }
 

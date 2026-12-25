@@ -54,7 +54,7 @@ class PendingFlowControlEmitTest {
             }
 
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -86,7 +86,7 @@ class PendingFlowControlEmitTest {
                 client.streamsLock.unlock()
             }
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -110,7 +110,7 @@ class PendingFlowControlEmitTest {
                 client.streamsLock.unlock()
             }
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -135,7 +135,7 @@ class PendingFlowControlEmitTest {
                 client.streamsLock.unlock()
             }
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -168,7 +168,7 @@ class PendingFlowControlEmitTest {
                 client.streamsLock.unlock()
             }
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -197,7 +197,7 @@ class PendingFlowControlEmitTest {
             // the rolling-extension threshold check fires (which it
             // shouldn't here — fresh handshake, no peer activity).
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -223,7 +223,7 @@ class PendingFlowControlEmitTest {
                 client.streamsLock.unlock()
             }
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -249,13 +249,13 @@ class PendingFlowControlEmitTest {
                 client.streamsLock.unlock()
             }
             // Drain once: pending consumed.
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             assertNull(client.pendingMaxStreamsUni)
 
             // Drain again with no new pending: no retransmit token in any
             // SentPacket recorded by this drain.
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 2L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 2L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }

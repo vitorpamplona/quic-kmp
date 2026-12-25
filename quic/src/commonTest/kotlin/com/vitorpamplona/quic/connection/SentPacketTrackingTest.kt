@@ -50,7 +50,7 @@ class SentPacketTrackingTest {
             crossPeerUniHalfWindow(client)
 
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 12_345L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 12_345L) }
 
             val newEntries =
                 client.application.sentPackets.entries
@@ -97,7 +97,7 @@ class SentPacketTrackingTest {
             client.application.ackTracker.receivedPacket(packetNumber = 10L, ackEliciting = true, receivedAtMillis = 0L)
 
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 50L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 50L) }
 
             val newEntries =
                 client.application.sentPackets.entries
@@ -125,7 +125,7 @@ class SentPacketTrackingTest {
             val before =
                 client.application.sentPackets.keys
                     .toSet()
-            runCatching { drainOutbound(client, nowMillis = 100L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 100L) }
             val afterFirst =
                 client.application.sentPackets.keys
                     .toSet()
@@ -135,7 +135,7 @@ class SentPacketTrackingTest {
             // — even if the writer skips it (no new threshold reached),
             // the ACK from receivedPacket below will produce a packet.
             client.application.ackTracker.receivedPacket(packetNumber = 20L, ackEliciting = true, receivedAtMillis = 0L)
-            runCatching { drainOutbound(client, nowMillis = 200L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 200L) }
             val afterSecond =
                 client.application.sentPackets.keys
                     .toSet()

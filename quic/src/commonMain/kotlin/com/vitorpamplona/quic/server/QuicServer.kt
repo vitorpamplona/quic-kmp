@@ -262,7 +262,7 @@ class QuicServer(
             driver.close()
         }
         scope.launch {
-            runCatching { conn.awaitHandshake() }
+            val _ = runCatching { conn.awaitHandshake() }
             synchronized(lock) { if (inHandshake.release()) handshaking-- }
         }
         driver.start()

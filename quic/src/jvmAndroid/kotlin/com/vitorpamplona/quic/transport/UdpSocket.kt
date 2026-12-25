@@ -209,9 +209,10 @@ actual class UdpSocket private constructor(
                 // "subscription stops mid-broadcast even though
                 // publisher.send keeps returning true". 4 MiB gives ~30 s
                 // of headroom at sustained 1 KB/frame audio rates.
-                runCatching {
-                    channel.setOption(StandardSocketOptions.SO_RCVBUF, 4 * 1024 * 1024)
-                }
+                val _ =
+                    runCatching {
+                        channel.setOption(StandardSocketOptions.SO_RCVBUF, 4 * 1024 * 1024)
+                    }
                 // Mark every outgoing datagram with ECT(0) (low 2 bits of
                 // the IP TOS / Traffic Class byte set to `10` per RFC 3168
                 // §5). RFC 9000 §13.4 lets endpoints use ECT(0), ECT(1), or
@@ -225,21 +226,23 @@ actual class UdpSocket private constructor(
                 // is also spec-compliant. The interop runner's `ecn`
                 // testcase verifies the pcap shows ECT(0)-marked client
                 // packets and ACK_ECN frames in both directions.
-                runCatching {
-                    channel.setOption(StandardSocketOptions.IP_TOS, ECT0_TOS_BITS)
-                }
+                val _ =
+                    runCatching {
+                        channel.setOption(StandardSocketOptions.IP_TOS, ECT0_TOS_BITS)
+                    }
                 // RFC 9000 §14: don't let IP fragment datagrams, so PMTU probes
                 // tell the truth. jdk.net.ExtendedSocketOptions.IP_DONTFRAGMENT
                 // exists from JDK 19, not on Android: looked up reflectively.
-                runCatching {
-                    val option =
-                        Class
-                            .forName("jdk.net.ExtendedSocketOptions")
-                            .getField("IP_DONTFRAGMENT")
-                            .get(null)
-                    @Suppress("UNCHECKED_CAST")
-                    channel.setOption(option as java.net.SocketOption<Boolean>, true)
-                }
+                val _ =
+                    runCatching {
+                        val option =
+                            Class
+                                .forName("jdk.net.ExtendedSocketOptions")
+                                .getField("IP_DONTFRAGMENT")
+                                .get(null)
+                        @Suppress("UNCHECKED_CAST")
+                        channel.setOption(option as java.net.SocketOption<Boolean>, true)
+                    }
                 channel.bind(InetSocketAddress(0)) // ephemeral
                 // RFC 9000 §9 / defence-in-depth: connect() asks the kernel
                 // to filter inbound datagrams to those from [remote]. Without

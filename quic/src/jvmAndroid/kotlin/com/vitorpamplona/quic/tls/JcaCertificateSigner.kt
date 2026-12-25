@@ -95,7 +95,7 @@ class JcaCertificateSigner(
         private fun loadPkcs8(der: ByteArray): PrivateKey {
             val spec = PKCS8EncodedKeySpec(der)
             for (alg in listOf("EC", "RSA", "Ed25519")) {
-                runCatching { return KeyFactory.getInstance(alg).generatePrivate(spec) }
+                val _ = runCatching { return KeyFactory.getInstance(alg).generatePrivate(spec) }
             }
             throw IllegalArgumentException("private key is not EC, RSA or Ed25519")
         }

@@ -42,7 +42,7 @@ class CryptoRetransmitTest {
         runBlocking {
             val client = newClientWithStartedHandshake()
             // First drain produces the ClientHello at Initial level.
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
 
             val initialEntries =
                 client.initial.sentPackets.entries
@@ -68,7 +68,7 @@ class CryptoRetransmitTest {
     fun cryptoData_lostAndRetransmittedAtSameLevel() =
         runBlocking {
             val client = newClientWithStartedHandshake()
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
 
             val firstEntry =
                 client.initial.sentPackets.entries
@@ -98,7 +98,7 @@ class CryptoRetransmitTest {
 
             // Next drain must produce a new Initial packet carrying
             // the CRYPTO at the original offset.
-            runCatching { drainOutbound(client, nowMillis = 2L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 2L) }
             val replayEntries =
                 client.initial.sentPackets.entries
                     .filter { it.key != firstPn }
@@ -120,7 +120,7 @@ class CryptoRetransmitTest {
     fun cryptoAck_releasesBufferAtSameLevel() =
         runBlocking {
             val client = newClientWithStartedHandshake()
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
 
             val packet =
                 client.initial.sentPackets.entries

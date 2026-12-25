@@ -136,8 +136,8 @@ actual class UdpSocket private constructor(
                 val read = readBuf.usePinned { recv(fd, it.addressOf(0), readBuf.size.convert(), 0) }
                 if (read >= 0) {
                     val out = readBuf.copyOf(read.toInt())
-                    receivedDatagrams.incrementAndGet()
-                    receivedBytes.addAndGet(out.size.toLong())
+                    val _ = receivedDatagrams.incrementAndGet()
+                    val _ = receivedBytes.addAndGet(out.size.toLong())
                     return@withContext out
                 }
                 when (val err = PosixUdp.lastErrno()) {

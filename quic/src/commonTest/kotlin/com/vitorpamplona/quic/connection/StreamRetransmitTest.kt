@@ -44,7 +44,7 @@ class StreamRetransmitTest {
             stream.send.enqueue("hello".encodeToByteArray())
 
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -71,7 +71,7 @@ class StreamRetransmitTest {
             val stream = client.openUniStream()
             stream.send.enqueue("hello".encodeToByteArray())
             // First drain — emits StreamFrame, records SentPacket.
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
 
             // Locate the Stream token's carrying packet.
             val firstPacketEntry =
@@ -101,7 +101,7 @@ class StreamRetransmitTest {
 
             // Second drain — emits the retransmit at the same offset.
             val sizeBeforeReplay = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 2L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 2L) }
             val replayEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
@@ -126,7 +126,7 @@ class StreamRetransmitTest {
             val client = handshakedClient()
             val stream = client.openUniStream()
             stream.send.enqueue("hello".encodeToByteArray())
-            runCatching { drainOutbound(client, nowMillis = 1L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 1L) }
 
             // Bytes are in-flight. SendBuffer holds them.
             // Now ACK via direct dispatch.
@@ -145,7 +145,7 @@ class StreamRetransmitTest {
             // released, sentOffset advanced).
             stream.send.enqueue("world".encodeToByteArray())
             val sizeBefore = client.application.sentPackets.size
-            runCatching { drainOutbound(client, nowMillis = 2L) }
+            val _ = runCatching { drainOutbound(client, nowMillis = 2L) }
             val newEntries =
                 client.application.sentPackets.entries
                     .sortedBy { it.key }
