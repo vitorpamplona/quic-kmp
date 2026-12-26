@@ -14,7 +14,7 @@ echo "Running test... "
 
 # The same checks CI runs (.github/workflows/build.yml).
 # Warnings are errors; pass it explicitly so ~/.gradle/gradle.properties can't turn it off.
-./gradlew -PwarningsAsErrors=true spotlessCheck :quic:jvmTest :quic:testAndroidHostTest :quic-interop:test &&
+./gradlew -PwarningsAsErrors=true spotlessCheck :quic:jvmTest :quic:testAndroidHostTest :quic-interop:test :quic:compileTestKotlinWasmJs &&
     ./gradlew -PwarningsAsErrors=true -PquicNativeCheck :quic:compileTestKotlinLinuxX64
 
 status=$?
@@ -25,7 +25,7 @@ if [ "$status" = 0 ] ; then
 else
     echo "*********************************************************"
     echo 1>&2 "Formatting or tests failed"
-    printf "Run ${GREEN}./gradlew spotlessApply :quic:jvmTest :quic:testAndroidHostTest :quic-interop:test${NO_COLOR}\n"
+    printf "Run ${GREEN}./gradlew spotlessApply :quic:jvmTest :quic:testAndroidHostTest :quic-interop:test :quic:compileTestKotlinWasmJs${NO_COLOR}\n"
     printf "and ${GREEN}./gradlew -PquicNativeCheck :quic:compileTestKotlinLinuxX64${NO_COLOR}, and fix what fails before pushing...\n"
     echo "*********************************************************"
     exit 1

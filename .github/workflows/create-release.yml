@@ -41,6 +41,9 @@ jobs:
       - name: Check common code is platform-neutral
         run: ./gradlew -PquicNativeCheck :quic:compileTestKotlinLinuxX64
 
+      - name: Check the web target compiles
+        run: ./gradlew :quic:compileTestKotlinWasmJs
+
       - name: Check
         run: ./gradlew :quic:jvmTest :quic:testAndroidHostTest :quic-interop:test
 
@@ -97,6 +100,9 @@ jobs:
       # actuals), so a JVM-only API in either fails the build.
       - name: Check common code is platform-neutral
         run: ./gradlew -PquicNativeCheck :quic:compileTestKotlinLinuxX64
+
+      - name: Check the web target compiles
+        run: ./gradlew :quic:compileTestKotlinWasmJs
 
       - name: Check
         run: ./gradlew :quic:jvmTest :quic:testAndroidHostTest :quic-interop:test

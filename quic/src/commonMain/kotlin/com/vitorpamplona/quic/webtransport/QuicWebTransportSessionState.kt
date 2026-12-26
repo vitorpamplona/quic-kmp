@@ -22,11 +22,10 @@ package com.vitorpamplona.quic.webtransport
 
 import com.vitorpamplona.quic.connection.QuicConnection
 import com.vitorpamplona.quic.connection.QuicConnectionDriver
+import com.vitorpamplona.quic.ioDispatcher
 import com.vitorpamplona.quic.stream.QuicStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -50,7 +49,7 @@ class QuicWebTransportSessionState(
      * so a single misbehaving stream doesn't tear down the session.
      */
     private val scope: CoroutineScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        CoroutineScope(SupervisorJob() + ioDispatcher),
 ) {
     /** True until [close] is called or the underlying QUIC connection terminates. */
     val isOpen: Boolean

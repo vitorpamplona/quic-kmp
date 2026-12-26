@@ -11,9 +11,13 @@ Marmot's binding in marmot-kmp.
 
 - `quic/` — the library. `commonMain` holds the protocol (connection, recovery, frames, packets,
   TLS 1.3 state machine, HTTP/3, QPACK, WebTransport); `jvmAndroid` holds the JCA AEADs, the
-  certificate validators and the UDP socket; `nativeMain` the POSIX UDP sockets, crypto-kmp's AEADs
-  and the transcript hash; `appleMain` the Security-framework certificate validator. Targets:
-  `jvm`, `android`, `iosArm64`, `iosSimulatorArm64` (and `linuxX64` under `-PquicNativeCheck`).
+  certificate validators and the UDP socket; `nonJvmMain` crypto-kmp's AEADs and the transcript
+  hash (native and web); `nativeMain` the POSIX UDP sockets; `appleMain` the Security-framework
+  certificate validator; `wasmJsMain` the web's actuals, where `UdpSocket.connect` throws and
+  `systemCertificateValidator()` rejects everything (a page has no UDP and no trust store);
+  `nonWebMain` what every target but the web shares. Targets: `jvm`, `android`, `iosArm64`,
+  `iosSimulatorArm64`, `wasmJs` (and `linuxX64` under `-PquicNativeCheck`). Tests that need
+  `runBlocking` or a UDP socket go in `nonWebTest`, the rest in `commonTest`.
 - `interop/` — `:quic-interop`, the [quic-interop-runner](https://github.com/quic-interop/quic-interop-runner)
   endpoint (JVM app + Docker image). Never published.
 - `plans/`, `interop/plans/` — design notes, `YYYY-MM-DD-<slug>.md`.
@@ -24,16 +28,17 @@ Marmot's binding in marmot-kmp.
   [crypto-kmp](https://github.com/vitorpamplona/crypto-kmp) (`com.vitorpamplona.crypto`). Don't
   reimplement them here; if one is missing, add it there. To change both together, build against
   a local checkout with `-PcryptoKmpDir=../crypto-kmp`.
-- `commonMain` and `commonTest` stay free of JVM-only APIs: iOS compiles them. CI and the pre-push
+- `commonMain` and `commonTest` stay free of JVM-only APIs: iOS and the web compile them. CI and the pre-push
   hook compile both for a native target with
   `./gradlew -PquicNativeCheck :quic:compileTestKotlinLinuxX64`; plain `jvm`/`android` builds don't
   catch a JVM call there. That Linux target runs the real POSIX actuals iOS uses (not the Security
-  framework), so `./gradlew -PquicNativeCheck :quic:linuxX64Test` runs commonTest natively without
-  a Mac. Hold no `Map.Entry` across a later insert into its map: Kotlin/Native throws on a stale one. For a lock, use `com.vitorpamplona.quic.synchronized` with a
+  framework), so `./gradlew -PquicNativeCheck :quic:linuxX64Test` runs the shared tests natively without
+  a Mac. `./gradlew :quic:compileTestKotlinWasmJs` compiles the web target, also in CI: in
+  `commonMain` use `ioDispatcher`, not `Dispatchers.IO`. Hold no `Map.Entry` across a later insert into its map: Kotlin/Native throws on a stale one. For a lock, use `com.vitorpamplona.quic.synchronized` with a
   `SynchronizedObject`, not `kotlin.synchronized`; for `@Volatile`, import `kotlin.concurrent.Volatile`;
   in tests use `assertTrue`, not `assert`, and write backticked test names with letters, digits,
   spaces, `-` and `_` only (Kotlin/Native rejects `()`, `,`, `.`, `:`, `/`, `#` and others). JVM-only tests go in `jvmTest`. The platform layer (UDP
-  socket, ciphers, TLS transcript hash, lock, certificate validators) has JVM and native actuals;
+  socket, ciphers, TLS transcript hash, lock, certificate validators) has JVM, native and web actuals;
   a client verifying a public server takes `systemCertificateValidator()`.
 - Releases follow semantic versioning from 1.0.0: a breaking change to the public API bumps the
   major version. Amethyst and marmot-kmp pin a version, so a breaking change also needs a matching
@@ -42,7 +47,7 @@ Marmot's binding in marmot-kmp.
   `QuicLog.sink`. Read wall-clock time from `kotlin.time.Clock` or an injected source.
 - Before pushing: `./gradlew spotlessApply` and
   `./gradlew :quic:jvmTest :quic:testAndroidHostTest :quic-interop:test` (the pre-push hook runs
-  these plus the `commonMain` check). Compiler warnings are errors on every compilation
+  these plus the native and web compiles). Compiler warnings are errors on every compilation
   (`warningsAsErrors`, on by default); `-PwarningsAsErrors=false` turns it off locally while iterating.
   Changes that can affect wire bytes, congestion control or the TLS state machine should also run
   the interop matrix (`interop/run-matrix.sh`, one peer at a time).
