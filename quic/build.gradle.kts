@@ -1,5 +1,6 @@
 import com.vanniktech.maven.publish.KotlinMultiplatform
 import com.vanniktech.maven.publish.SourcesJar
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -25,8 +26,15 @@ kotlin {
     iosArm64()
     iosSimulatorArm64()
 
+    // The web: the codecs, TLS and WebTransport types common code of a dependent names. A page has
+    // no UDP and no trust store, so UdpSocket.connect throws and systemCertificateValidator rejects.
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
+        nodejs()
+    }
+
     // linuxX64 runs the native actuals where there is no Mac: -PquicNativeCheck adds it, so
-    // `./gradlew -PquicNativeCheck :quic:linuxX64Test` runs commonTest over the POSIX sockets
+    // `./gradlew -PquicNativeCheck :quic:linuxX64Test` runs the shared tests over the POSIX sockets
     // (CI and the pre-push hook compile it). It is never published.
     val nativeCheck = providers.gradleProperty("quicNativeCheck").isPresent
     if (nativeCheck) {
@@ -69,21 +77,38 @@ kotlin {
             }
         }
 
-        val jvmAndroid =
-            create("jvmAndroid") {
-                dependsOn(commonMain.get())
-            }
+        // Every target but the web: Dispatchers.IO.
+        val nonWebMain = create("nonWebMain") { dependsOn(commonMain.get()) }
+
+        // Every target without a JVM: crypto-kmp's ciphers and the transcript hash.
+        val nonJvmMain = create("nonJvmMain") { dependsOn(commonMain.get()) }
+
+        val jvmAndroid = create("jvmAndroid") { dependsOn(nonWebMain) }
 
         // The POSIX actuals, shared by iOS and the Linux check target; Apple's own (the Security
         // framework's certificate checks) above them. Explicit, because the jvmAndroid edge above
         // turns the default hierarchy template off.
-        val nativeMain = maybeCreate("nativeMain").apply { dependsOn(commonMain.get()) }
+        val nativeMain =
+            maybeCreate("nativeMain").apply {
+                dependsOn(nonWebMain)
+                dependsOn(nonJvmMain)
+            }
         val appleMain = maybeCreate("appleMain").apply { dependsOn(nativeMain) }
         getByName("iosArm64Main").dependsOn(appleMain)
         getByName("iosSimulatorArm64Main").dependsOn(appleMain)
         if (nativeCheck) {
             getByName("linuxX64Main").dependsOn(nativeMain)
         }
+        getByName("wasmJsMain").dependsOn(nonJvmMain)
+
+        // The tests that need runBlocking or a UDP socket, which the web has not.
+        val nonWebTest = create("nonWebTest") { dependsOn(commonTest.get()) }
+        getByName("iosArm64Test").dependsOn(nonWebTest)
+        getByName("iosSimulatorArm64Test").dependsOn(nonWebTest)
+        if (nativeCheck) {
+            getByName("linuxX64Test").dependsOn(nonWebTest)
+        }
+        getByName("wasmJsTest").dependsOn(commonTest.get())
 
         jvmMain {
             dependsOn(jvmAndroid)
@@ -94,6 +119,7 @@ kotlin {
         }
 
         jvmTest {
+            dependsOn(nonWebTest)
             dependencies {
                 implementation(libs.kotlin.test)
                 implementation(libs.kotlinx.coroutines.test)
@@ -103,6 +129,7 @@ kotlin {
         }
 
         getByName("androidHostTest") {
+            dependsOn(nonWebTest)
             dependencies {
                 implementation(libs.kotlin.test)
                 implementation(libs.kotlinx.coroutines.test)
@@ -133,7 +160,7 @@ mavenPublishing {
 
     pom {
         name = "QUIC for Kotlin Multiplatform"
-        description = "Pure-Kotlin QUIC v1/v2 client and server, HTTP/3 and WebTransport for JVM, Android and iOS"
+        description = "Pure-Kotlin QUIC v1/v2 client and server, HTTP/3 and WebTransport for JVM, Android and iOS (codecs only on Wasm)"
         inceptionYear = "2026"
         url = "https://github.com/vitorpamplona/quic-kmp/"
         licenses {

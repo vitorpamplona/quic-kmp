@@ -20,11 +20,10 @@
  */
 package com.vitorpamplona.quic.connection
 
+import com.vitorpamplona.quic.ioDispatcher
 import com.vitorpamplona.quic.transport.QuicDatagramSocket
 import com.vitorpamplona.quic.transport.UdpSocket
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -93,7 +92,7 @@ class QuicConnectionDriver(
      */
     private val nowMillis: () -> Long get() = connection.nowMillis
     private val job = SupervisorJob(parentScope.coroutineContext[Job])
-    private val scope = CoroutineScope(parentScope.coroutineContext + job + Dispatchers.IO)
+    private val scope = CoroutineScope(parentScope.coroutineContext + job + ioDispatcher)
     private val sendWakeup = Channel<Unit>(Channel.CONFLATED)
 
     // Track the read + send loop jobs so close() can join them cleanly

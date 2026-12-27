@@ -41,7 +41,11 @@ server (see [Interop matrix](#interop-matrix)).
   groups such as X25519MLKEM768).
 - HTTP/3 server push and QPACK dynamic-table inserts on the encoder.
 - Client certificates on the server.
-- **Targets other than JVM, Android and iOS.** The POSIX sockets would serve macOS and Linux too
+- **Connections from a web page.** The `wasmJs` target compiles the codecs, TLS and WebTransport
+  types so common code can depend on them, but a browser has no UDP sockets and no readable trust
+  store: `UdpSocket.connect` and `UdpServerSocket.bind` throw `UnsupportedOperationException`, and
+  `systemCertificateValidator()` rejects every certificate.
+- **Targets other than JVM, Android, iOS and Wasm.** The POSIX sockets would serve macOS and Linux too
   (the Linux build runs the test suite), but neither is published. On iOS, a server cannot sign its
   CertificateVerify yet (no native certificate signer).
 
